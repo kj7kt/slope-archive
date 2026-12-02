@@ -67,6 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -225,6 +226,31 @@ fun TimelineScreen(
     val coroutineScope = rememberCoroutineScope()
     val hasCustomDates = remember(roomMessages) { roomMessages.any { it.dateLabel != null } }
     val monthAnchors = remember(roomMessages) { buildMonthTimelineAnchors(roomMessages) }
+
+    // While Playback is active, always jump to the latest message when opening the room
+    // (and smoothly follow newly arrived messages if the user is already near the bottom).
+    var hasAutoScrolledToLatest by remember(room.id, isPlaybackEnabled, isPeekingFullArchive) {
+        mutableStateOf(false)
+    }
+    var prevPlaybackMessageCount by remember(room.id, isPlaybackEnabled, isPeekingFullArchive) {
+        mutableIntStateOf(0)
+    }
+    LaunchedEffect(room.id, isPlaybackEnabled, isPeekingFullArchive, roomMessages.size) {
+        if (isPlaybackEnabled && !isPeekingFullArchive && roomMessages.isNotEmpty()) {
+            if (!hasAutoScrolledToLatest) {
+                listState.scrollToItem(roomMessages.lastIndex)
+                hasAutoScrolledToLatest = true
+            } else if (roomMessages.size > prevPlaybackMessageCount) {
+                val lastVisibleIdx = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                if (lastVisibleIdx >= (prevPlaybackMessageCount - 2).coerceAtLeast(0)) {
+                    listState.animateScrollToItem(roomMessages.lastIndex)
+                }
+            }
+            prevPlaybackMessageCount = roomMessages.size
+        } else {
+            prevPlaybackMessageCount = roomMessages.size
+        }
+    }
 
     val roomMediaPlaylist = remember(roomMessages) {
         buildList {
